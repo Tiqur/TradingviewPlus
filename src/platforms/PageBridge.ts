@@ -140,19 +140,22 @@ document.addEventListener('tvp-auto-save', (e: Event) => {
 
     // Unless the chart is one of the account's saved layouts, opens the one with its name (the
     // latest if several have it, or the latest layout if none has), or saves the chart if the
-    // account has no layouts yet
-    const openSaved = () => api.getSavedCharts(toPage((charts: any[]) => {
+    // account has no layouts yet. XM's list is empty until XM has loaded the account's layouts,
+    // which can be a few seconds after the chart, so an empty list is asked for again every
+    // second for 10 seconds before the chart is saved as a new layout.
+    const openSaved = (retries = 10) => api.getSavedCharts(toPage((charts: any[]) => {
       const latestFirst = Array.from(charts).sort((a: any, b: any) => b.modified_iso - a.modified_iso);
       if (latestFirst.some((c: any) => String(c.id) === String(api.layoutId()))) return;
       const layout = latestFirst.find((c: any) => c.name === api.layoutName()) || latestFirst[0];
       if (layout) api.loadChartFromServer(layout);
+      else if (retries > 0) setTimeout(() => { if (autoSaveWanted) openSaved(retries - 1); }, 1000);
       else save();
     }));
 
     if (atPageLoad) openSaved();
     else if (!api.layoutName()) save();
 
-    autoSave = { api, onChange: toPage(save), onLoad: toPage(openSaved) };
+    autoSave = { api, onChange: toPage(save), onLoad: toPage(() => openSaved()) };
     api.subscribe('onAutoSaveNeeded', autoSave.onChange);
     api.subscribe('chart_loaded', autoSave.onLoad);
   }, 500);
