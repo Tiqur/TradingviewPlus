@@ -79,6 +79,13 @@ interface PlatformAdapter {
    */
   enforceLimitOrderOnly?(enabled: boolean): void;
 
+  /**
+   * Turns Position Tool Orders on or off, for platforms whose own order ticket
+   * takes only the price from a position tool's "Create limit order": the
+   * tool's take profit, stop loss and lot size are filled in too.
+   */
+  setPositionToolOrders?(enabled: boolean): void;
+
   // ─── Fullscreen (optional) ────────────────────────────────────────────────
 
   /**

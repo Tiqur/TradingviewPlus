@@ -196,6 +196,110 @@ document.addEventListener('tvp-drawing-defaults', (e: Event) => {
   }, 500);
 });
 
+// Position Tool Orders (XM). "Create limit order…" on a long or short position hands XM the tool's
+// price, take profit, stop loss and quantity, but XM's order ticket takes only the price (and puts in
+// the most lots the account can open). Right after that menu item is clicked, TVP waits for XM to put
+// the price in its ticket, then puts in the tool's lot size as the lots and switches TP/SL on with the
+// tool's take profit and stop loss. It only fills in the ticket: it never presses Buy, Sell or Place
+// Order.
+let positionToolOrdersWanted = false;
+document.addEventListener('tvp-position-tool-orders', (e: Event) => {
+  positionToolOrdersWanted = JSON.parse((e as CustomEvent).detail);
+});
+
+// Caught before the menu acts on the click, while the tool is still selected
+document.addEventListener('click', (e: MouseEvent) => {
+  if (!positionToolOrdersWanted) return;
+  const item = (e.target as Element).closest?.('tr');
+  if (!item || !/create limit order/i.test(item.textContent || '')) return;
+  const order = tvpPositionOrder();
+  if (order) tvpFillXmTicket(order);
+}, true);
+
+interface TvpPositionOrder { decimals: number, entry: number, takeProfit: number, stopLoss: number, lots: number }
+
+// The selected long or short position as an order: its stop and target are distances from the entry
+// in ticks, and the lots are the tool's "Lot size" as you typed it (not the quantity the tool works
+// out from account size and risk), rounded down to XM's step of 0.01 lots
+function tvpPositionOrder(): TvpPositionOrder | null {
+  const page = (window as any).wrappedJSObject || window;
+  const chart = page.tradingViewApi?.activeChart();
+  if (!chart) return null;
+  const selected = Array.from(chart.selection().allSources());
+  const tools = Array.from(chart.getAllShapes()).filter((s: any) => selected.includes(s.id) && /^(long|short)_position$/.test(s.name));
+  if (tools.length !== 1) return null;
+  const tool: any = tools[0];
+  const shape = chart.getShapeById(tool.id);
+  const props = shape.getProperties();
+  const entry = shape.getPoints()[0].price;
+  const symbol = chart.symbolExt();
+  const tick = symbol.minmov / symbol.pricescale;
+  const sign = tool.name === 'long_position' ? 1 : -1;
+  return {
+    decimals: Math.round(Math.log10(symbol.pricescale)),
+    entry,
+    takeProfit: entry + sign * props.profitLevel * tick,
+    stopLoss: entry - sign * props.stopLevel * tick,
+    // A hair over, so that e.g. 0.29 × 100 (28.999…) still makes 29
+    lots: Math.floor(props.lotSize * 100 + 1e-6) / 100,
+  };
+}
+
+// Fills in XM's order ticket (in the page around the chart) once XM has put the order's price in it
+async function tvpFillXmTicket(order: TvpPositionOrder) {
+  const doc = window.parent.document;
+  const sleep = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
+  const numberIn = (input: HTMLInputElement) => parseFloat(input.value.replace(/[^\d.]/g, ''));
+  // Looks for something every 100 ms for up to 3 seconds
+  const waitFor = async <T>(find: () => T | null | undefined): Promise<T | null> => {
+    for (let i = 0; i < 30; i++) {
+      const found = find();
+      if (found) return found;
+      await sleep(100);
+    }
+    return null;
+  };
+
+  const form = await waitFor(() => Array.from(doc.querySelectorAll('app-order-form')).find(form => {
+    const price = form.querySelector<HTMLInputElement>('app-pending-order input[type="text"]');
+    return price && numberIn(price).toFixed(order.decimals) === order.entry.toFixed(order.decimals);
+  }));
+  if (!form) return;
+  // XM puts in its own amount after the price
+  await sleep(500);
+
+  // Lots rather than Quantity (units)
+  const lotsTab = Array.from(form.querySelectorAll<HTMLElement>('app-order-tabs button')).find(b => /^lots?$/i.test(b.textContent!.trim()));
+  if (lotsTab && order.lots > 0) {
+    if (!lotsTab.classList.contains('active')) { lotsTab.click(); await sleep(100); }
+    const amount = form.querySelector<HTMLInputElement>('app-order-volume input[type="text"]');
+    if (amount) tvpType(amount, order.lots.toFixed(2));
+  }
+
+  // TP/SL on, set by price rather than by amount; XM lists take profit first
+  const tpsl = form.querySelector<HTMLInputElement>('app-order-tpsl xm-ion-toggle input[type="checkbox"]');
+  if (!tpsl) return;
+  if (!tpsl.checked) tpsl.click();
+  const priceTab = await waitFor(() => form.querySelector<HTMLElement>('app-order-tpsl .tabs-container button'));
+  if (!priceTab || !/price/i.test(priceTab.textContent!)) return;
+  if (!priceTab.classList.contains('active')) { priceTab.click(); await sleep(100); }
+  const levels = await waitFor(() => {
+    const inputs = form.querySelectorAll<HTMLInputElement>('app-order-tpsl input[type="text"]');
+    return inputs.length === 2 ? inputs : null;
+  });
+  if (!levels) return;
+  tvpType(levels[0], order.takeProfit.toFixed(order.decimals));
+  tvpType(levels[1], order.stopLoss.toFixed(order.decimals));
+}
+
+// Replaces an input's text as typing it would, so XM's input mask and form take it as typed
+function tvpType(input: HTMLInputElement, text: string) {
+  input.focus();
+  input.select();
+  input.ownerDocument.execCommand('insertText', false, text);
+  input.blur();
+}
+
 // Faster Auto Save (TradingView). TradingView saves drawings apart from the layout, 500 ms after
 // each change, but saves the layout itself (timeframe, symbol, indicators, chart settings) only
 // 5 minutes after the first change, so reloading before then loses those. TVP saves the layout
