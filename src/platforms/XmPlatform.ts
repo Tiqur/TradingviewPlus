@@ -265,4 +265,9 @@ class XmPlatform implements PlatformAdapter {
       if (enabled && input && !input.checked && !input.disabled) input.click();
     });
   }
+
+  // The tool's details come from the chart's API, which only PageBridge can reach
+  setPositionToolOrders(enabled: boolean): void {
+    document.dispatchEvent(new CustomEvent('tvp-position-tool-orders', { detail: JSON.stringify(enabled) }));
+  }
 }

@@ -2,7 +2,7 @@
 declare const chrome: any;
 declare const DOMPurify: any;
 
-const VERSION = "v6.3";
+const VERSION = "v6.4";
 
 // For chrome extension
 if (typeof browser === "undefined") {
@@ -248,6 +248,7 @@ features.set('Next Watchlist Ticker', new NextWatchlistTicker());
 features.set('Auto Magnet', new AutoMagnet());
 features.set('Drawing Defaults', new DrawingDefaults());
 features.set('Faster Auto Save', new FasterAutoSave());
+features.set('Position Tool Orders', new PositionToolOrders());
 
 // Create TVP background
 const tvp_background = document.createElement('div');

@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "TradingviewPlus",
-  "version": "6.3.0",
+  "version": "6.4.0",
   "author": "Tiqur",
 
   "description": "Changes line color according to current timeframe, price scale scrolling, line style changing, and various other hotkeys.",
@@ -63,6 +63,7 @@
         "dist/features/AutoMagnet.js",
         "dist/features/DrawingDefaults.js",
         "dist/features/FasterAutoSave.js",
+        "dist/features/PositionToolOrders.js",
         "dist/platforms/PlatformAdapter.js",
         "dist/platforms/ChartDefaults.js",
         "dist/platforms/TradingViewPlatform.js",
