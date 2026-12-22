@@ -2,7 +2,7 @@
 declare const chrome: any;
 declare const DOMPurify: any;
 
-const VERSION = "v6.3";
+const VERSION = "v6.4";
 
 // For chrome extension
 if (typeof browser === "undefined") {
